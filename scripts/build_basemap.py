@@ -11,8 +11,8 @@ noch eine API.
 import json
 from pathlib import Path
 
-from shapely.geometry import LineString, MultiLineString
-from shapely.ops import linemerge
+from shapely.geometry import LineString, MultiLineString, Point
+from shapely.ops import linemerge, polygonize, unary_union
 
 ROOT = Path(__file__).resolve().parent.parent
 OSM = ROOT / "data" / "osm"
@@ -40,9 +40,18 @@ def ways(layer):
                 yield [(p["lon"], p["lat"]) for p in geom if p]
 
 
-def lines(layer):
+def deutschland():
+    """Fläche Deutschlands aus den Landesgrenzen, leicht gepuffert (Grenzübergänge bleiben sichtbar)."""
+    flaechen = list(polygonize([LineString(c) for c in ways("grenze")]))
+    return unary_union(flaechen).buffer(0.03)
+
+
+def lines(layer, clip=None):
     merged = linemerge(MultiLineString([LineString(c) for c in ways(layer)]))
+    if clip is not None:
+        merged = merged.intersection(clip)
     parts = merged.geoms if hasattr(merged, "geoms") else [merged]
+    parts = [g for g in parts if g.geom_type == "LineString"]
     out = []
     for g in parts:
         g = g.simplify(TOL[layer], preserve_topology=False)
@@ -52,7 +61,7 @@ def lines(layer):
     return out
 
 
-def orte():
+def orte(clip=None):
     out, seen = [], set()
     for f in sorted(OSM.glob("karte_orte_*.json")):
         for e in json.loads(f.read_text())["elements"]:
@@ -60,6 +69,8 @@ def orte():
             if e["id"] in seen or "name" not in t:
                 continue
             seen.add(e["id"])
+            if clip is not None and not clip.contains(Point(e["lon"], e["lat"])):
+                continue
             try:
                 ew = int(str(t.get("population", "0")).replace(".", "").replace(" ", ""))
             except ValueError:
@@ -72,8 +83,10 @@ def main():
     if not any(OSM.glob("karte_grenze_*.json")):
         print("Keine Rohdaten für die Grundkarte gefunden, basemap.json bleibt unverändert.")
         return
-    data = {"grenze": lines("grenze"), "autobahn": lines("autobahn"),
-            "bstrasse": lines("bstrasse"), "orte": orte()}
+    de = deutschland()
+    print(f"Fläche Deutschland: {de.area:.1f} Quadratgrad")
+    data = {"grenze": lines("grenze"), "autobahn": lines("autobahn", de),
+            "bstrasse": lines("bstrasse", de), "orte": orte(de)}
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
     print({k: len(v) for k, v in data.items()}, f"{OUT.stat().st_size / 1e6:.1f} MB")
 
