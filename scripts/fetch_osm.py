@@ -19,13 +19,19 @@ Layer:
 """
 import argparse
 import json
+import os
 import sys
 import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-ENDPOINT = "https://overpass-api.de/api/interpreter"
+# Öffentliche Overpass-Instanzen, der Reihe nach probiert (kein API-Schlüssel nötig)
+ENDPOINTS = os.environ.get("OVERPASS_URLS", ",".join([
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+])).split(",")
 OUT = Path(__file__).resolve().parent.parent / "data" / "osm"
 
 LAENDER = ["DE-BW", "DE-BY", "DE-BE", "DE-BB", "DE-HB", "DE-HH", "DE-HE", "DE-MV",
@@ -72,13 +78,14 @@ out;""",
 }
 
 
-def run(query: str, retries: int = 6) -> dict:
+def run(query: str, retries: int = 9) -> dict:
     q = "[out:json][timeout:900][maxsize:1073741824];" + query
     body = urllib.parse.urlencode({"data": q}).encode()
     wait = 30
     for attempt in range(1, retries + 1):
         try:
-            req = urllib.request.Request(ENDPOINT, data=body, headers={
+            endpoint = ENDPOINTS[(attempt - 1) % len(ENDPOINTS)]
+            req = urllib.request.Request(endpoint, data=body, headers={
                 "User-Agent": "colocation-potential-analysis/1.0"})
             with urllib.request.urlopen(req, timeout=1000) as r:
                 data = json.load(r)
@@ -86,10 +93,10 @@ def run(query: str, retries: int = 6) -> dict:
                 raise RuntimeError(data["remark"])
             return data
         except Exception as e:  # noqa: BLE001
-            print(f"    Versuch {attempt} fehlgeschlagen: {e}", file=sys.stderr)
+            print(f"    Versuch {attempt} ({endpoint}) fehlgeschlagen: {e}", file=sys.stderr)
             if attempt == retries:
                 raise
-            time.sleep(wait)
+            time.sleep(wait if attempt % len(ENDPOINTS) == 0 else 2)
             wait = min(wait * 2, 300)
     raise RuntimeError("unreachable")
 
