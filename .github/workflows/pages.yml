@@ -1,8 +1,8 @@
-# GitHub Pages: veröffentlicht den Ordner public/ (gleicher Inhalt wie der GitLab-Pages-Job).
+# GitHub Pages: veröffentlicht den Ordner public/ aus main (gleicher Inhalt wie der GitLab-Pages-Job).
 name: pages
 on:
   push:
-    branches: [main, "claude/**"]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
