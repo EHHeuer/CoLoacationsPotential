@@ -14,6 +14,7 @@ Ausgaben (für die Seite in public/)
 import csv
 import json
 import math
+import re
 from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
@@ -116,10 +117,14 @@ def load_units():
 
 
 # ---------------------------------------------------------------- OSM laden
-def load_points(layer):
+# Autobahnkreuze und -dreiecke verbinden nur Autobahnen: dort gibt es keine Abfahrt ins Umland
+KREUZ = re.compile(r"\b(Kreuz|Dreieck|Autobahnkreuz|Autobahndreieck|AK|AD)\b")
+
+
+def load_points(layer, ohne_kreuze=False):
     """Punkte (lat, lon, label) aus Node-/Center-Ausgaben."""
     pts = []
-    for f in sorted(OSM.glob(f"{layer}_DE-*.json")):
+    for f in sorted(OSM.glob(f"{layer}_*.json")):
         for e in json.loads(f.read_text())["elements"]:
             if "lat" in e:
                 lat, lon = e["lat"], e["lon"]
@@ -129,6 +134,8 @@ def load_points(layer):
                 continue
             t = e.get("tags", {})
             label = " ".join(x for x in [t.get("ref", ""), t.get("name", "")] if x).strip()
+            if ohne_kreuze and KREUZ.search(t.get("name", "")):
+                continue
             pts.append((e["type"][0] + str(e["id"]), lat, lon, label))
     seen, out = set(), []
     for p in pts:  # Elemente an Landesgrenzen kommen doppelt vor
@@ -140,7 +147,7 @@ def load_points(layer):
 
 def load_industry(min_ha=2.0):
     out, seen = [], set()
-    for f in sorted(OSM.glob("industrie_DE-*.json")):
+    for f in sorted(OSM.glob("industrie_*.json")):
         for e in json.loads(f.read_text())["elements"]:
             key = e["type"][0] + str(e["id"])
             if key in seen or "bounds" not in e:
@@ -242,8 +249,8 @@ def main():
     uxy = np.c_[TO_M.transform([u["lon"] for u in units], [u["lat"] for u in units])]
 
     # Referenzlayer
-    as_bab = load_points("as_bab")
-    as_trunk = load_points("as_trunk")
+    as_bab = load_points("as_bab", ohne_kreuze=True)
+    as_trunk = load_points("as_trunk", ohne_kreuze=True)
     b_kn = load_points("b_knoten")
     rast = load_points("rast")
     ind = load_industry()
@@ -262,8 +269,20 @@ def main():
     for k, lab in enumerate(labels):
         groups[lab].append(k)
 
+    # Leistungsschwerpunkte aller Standorte und ihre Distanzen in einem Durchgang
+    glist = list(groups.items())
+    cll = np.array([[np.average([units[k]["lat"] for k in idx], weights=[units[k]["kw"] for k in idx]),
+                     np.average([units[k]["lon"] for k in idx], weights=[units[k]["kw"] for k in idx])]
+                    for _, idx in glist])
+    cxy_all = np.c_[TO_M.transform(cll[:, 1], cll[:, 0])]
+    c_bab, ci_bab = n_bab.query(cxy_all)
+    c_trunk, ci_trunk = n_trunk.query(cxy_all)
+    c_b, _ = n_b.query(cxy_all)
+    c_rast, ci_rast = n_rast.query(cxy_all)
+    c_ind, ci_ind = industry_distance(ind, cxy_all)
+
     sites = []
-    for lab, idx in groups.items():
+    for gi, (lab, idx) in enumerate(glist):
         us = [units[k] for k in idx]
         mw = defaultdict(float)
         for u in us:
@@ -271,9 +290,13 @@ def main():
         tot = sum(mw.values())
         lat = float(np.average([u["lat"] for u in us], weights=[u["kw"] for u in us]))
         lon = float(np.average([u["lon"] for u in us], weights=[u["kw"] for u in us]))
-        # Distanz des Standorts = Einheit mit dem kürzesten Weg (Kabeltrasse)
-        kb = min(idx, key=lambda k: d_bab[k]); kt = min(idx, key=lambda k: d_trunk[k])
-        kr = min(idx, key=lambda k: d_rast[k]); ki = min(idx, key=lambda k: d_ind[k])
+        # Distanzen werden vom Leistungsschwerpunkt des Standorts gemessen. Bei großen Parks
+        # liegt der Netzverknüpfungspunkt meist eher dort als an der äußersten Anlage.
+        cxy = cxy_all[gi:gi + 1]
+        ext = float(max(np.hypot(*(uxy[k] - cxy[0])) for k in idx)) / 1000
+        cb, ct, cbk, cr, ci = [c_bab[gi]], [c_trunk[gi]], [c_b[gi]], [c_rast[gi]], [c_ind[gi]]
+        ib, it, ir, ii = int(ci_bab[gi]), int(ci_trunk[gi]), int(ci_rast[gi]), int(ci_ind[gi])
+        kb = min(idx, key=lambda k: d_bab[k])  # nächstgelegene Einheit (nur zur Information)
         s = {
             "lat": round(lat, 5), "lon": round(lon, 5),
             "mw": round(tot, 2),
@@ -290,17 +313,20 @@ def main():
             "kreis": most_common([u["kreis"] for u in us]),
             "gemeinde": most_common([u["gemeinde"] for u in us]),
             "mastr": max(us, key=lambda u: u["kw"])["id"],
-            "d_as": rd(float(d_bab[kb])),
-            "as": as_bab[i_bab[kb]][3] if i_bab[kb] >= 0 else "",
-            "as_ll": [round(as_bab[i_bab[kb]][1], 5), round(as_bab[i_bab[kb]][2], 5)] if i_bab[kb] >= 0 else None,
-            "d_kfs": rd(float(d_trunk[kt])),
-            "kfs": as_trunk[i_trunk[kt]][3] if i_trunk[kt] >= 0 else "",
-            "d_b": rd(float(min(d_b[k] for k in idx))),
-            "d_ind": rd(float(d_ind[ki])),
-            "ind": (ind[i_ind[ki]]["name"] if i_ind[ki] >= 0 else ""),
-            "ind_ha": (round(ind[i_ind[ki]]["ha"]) if i_ind[ki] >= 0 else 0),
-            "d_rast": rd(float(d_rast[kr])),
-            "rast": rast[i_rast[kr]][3] if i_rast[kr] >= 0 else "",
+            "ext": round(ext, 2),
+            "d_as": rd(cb[0]),
+            "as": as_bab[ib][3] if ib >= 0 else "",
+            "as_ll": [round(as_bab[ib][1], 5), round(as_bab[ib][2], 5)] if ib >= 0 else None,
+            "d_as_min": rd(d_bab[kb]),
+            "min_ll": [round(units[kb]["lat"], 5), round(units[kb]["lon"], 5)],
+            "d_kfs": rd(ct[0]),
+            "kfs": as_trunk[it][3] if it >= 0 else "",
+            "d_b": rd(cbk[0]),
+            "d_ind": rd(ci[0]),
+            "ind": (ind[ii]["name"] if ii >= 0 else ""),
+            "ind_ha": (round(ind[ii]["ha"]) if ii >= 0 else 0),
+            "d_rast": rd(cr[0]),
+            "rast": rast[ir][3] if ir >= 0 else "",
         }
         # ------------------------------------------------ Scoring
         sv = max(ramp(s["d_as"], 1, 5), 0.85 * ramp(s["d_kfs"], 1, 5), 0.6 * ramp(s["d_b"], 0.5, 3))
@@ -366,8 +392,8 @@ def main():
 
     OUT.mkdir(parents=True, exist_ok=True)
     cols = ["id", "klasse", "score", "name", "typ", "mw", "wind", "pv", "bess", "other", "kwh", "n",
-            "betrieb", "lat", "lon", "land", "kreis", "gemeinde", "betreiber", "vnb", "spannung", "mastr",
-            "d_as", "as", "as_ll", "d_kfs", "kfs", "d_b", "d_ind", "ind", "ind_ha", "d_rast", "rast",
+            "betrieb", "lat", "lon", "ext", "land", "kreis", "gemeinde", "betreiber", "vnb", "spannung", "mastr",
+            "d_as", "as", "as_ll", "d_as_min", "min_ll", "d_kfs", "kfs", "d_b", "d_ind", "ind", "ind_ha", "d_rast", "rast",
             "s_v", "s_i", "s_l", "s_h"]
     (OUT / "sites.json").write_text(json.dumps({"cols": cols, "rows": [[s[c] for c in cols] for s in sites]},
                                                ensure_ascii=False, separators=(",", ":")))
@@ -381,10 +407,10 @@ def main():
     (OUT / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1))
     with (OUT / "standorte.csv").open("w", encoding="utf-8-sig", newline="") as fh:
         w = csv.writer(fh, delimiter=";")
-        w.writerow([c for c in cols if c != "as_ll"])
+        w.writerow([c for c in cols if c not in ("as_ll", "min_ll")])
         for s in sites:
             w.writerow([str(s[c]).replace(".", ",") if isinstance(s[c], float) else s[c]
-                        for c in cols if c != "as_ll"])
+                        for c in cols if c not in ("as_ll", "min_ll")])
 
     print(json.dumps({k: summary[k] for k in ("funnel", "n_sites", "mw_total", "klassen", "korridor")},
                      ensure_ascii=False, indent=1))

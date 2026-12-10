@@ -19,6 +19,7 @@ eigenen Anschluss zu warten.
 | `data/raw/mastr_stromerzeuger.csv` | MaStR-Auszug (Stromerzeugungseinheiten ≥ 4 MW) |
 | `scripts/fetch_osm.py` | Overpass-Abfragen je Bundesland, Cache in `data/osm/` |
 | `scripts/analyze.py` | Filter, Standortbildung, Distanzen, Score, Export nach `public/data/` |
+| `scripts/build_basemap.py` | Eingebettete Grundkarte (Grenzen, Autobahnen, Bundesstraßen, Großstädte) nach `public/data/basemap.json` |
 | `public/` | Die Seite (HTML/CSS/JS mit Leaflet, ohne Build-Schritt) |
 | `.gitlab-ci.yml` | Job `pages` veröffentlicht `public/`. Der manuelle Job `refresh-data` erzeugt die Daten neu. |
 
@@ -33,7 +34,7 @@ python scripts/fetch_osm.py     # lädt nur fehlende Dateien, mit --force alles 
 ```
 
 ```bash
-python scripts/analyze.py
+python scripts/analyze.py && python scripts/build_basemap.py
 ```
 
 ```bash
@@ -45,14 +46,20 @@ python -m http.server -d public 8000
 1. **Filter:** Einheiten *in Betrieb* oder *in Planung*: Wind an Land, PV, Batteriespeicher, Biomasse, Wasser,
    Geothermie und Klärschlamm. Ausgeschlossen sind Offshore-Wind, konventionelle Kraftwerke, Pumpspeicher und
    Einheiten ohne Koordinate.
-2. **Standorte:** Einheiten, die verkettet höchstens 600 m auseinander liegen, bilden einen Standort. Jede Distanz wird
-   von der nächstgelegenen Einheit gemessen.
+2. **Standorte:** Einheiten, die verkettet höchstens 600 m auseinander liegen, bilden einen Standort. Alle Distanzen werden
+   vom Leistungsschwerpunkt des Standorts gemessen. Die nächstgelegene Anlage wird zusätzlich ausgewiesen.
 3. **Score (0–100):** 50 % Verkehr, 20 % Industrie, 20 % Leistung, 10 % Hybrid (Speicher und Erzeugung).
    Daraus ergeben sich die Klassen A (≥ 65), B (≥ 45), C (≥ 25) und D.
 
 Die Parameter stehen oben in `scripts/analyze.py`. Alle Distanzen sind Luftlinie.
 
+## Karte ohne API
+
+Die Seite lädt zur Laufzeit nur eigene statische Dateien. Die Grundkarte ist ein vereinfachter OSM-Auszug
+(`public/data/basemap.json`). Er entsteht beim Build einmalig über Overpass, ohne API-Schlüssel. Die Kacheln von
+openstreetmap.de dienen als Hintergrund, solange `basemap.json` fehlt, und brauchen ebenfalls keinen Schlüssel.
+
 ## Lizenzen
 
 MaStR: Datenlizenz Deutschland – Namensnennung 2.0. OSM-Daten: © OpenStreetMap-Mitwirkende, ODbL.
-Leaflet: BSD-2-Clause. Kartenkacheln: CARTO.
+Leaflet: BSD-2-Clause. Kartenkacheln: openstreetmap.de (© OpenStreetMap-Mitwirkende).

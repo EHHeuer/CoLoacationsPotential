@@ -138,3 +138,9 @@ table.mini td:nth-child(2) { font-variant-numeric: tabular-nums; white-space: no
   #map { height: 480px; }
   h1 { font-size: 24px; }
 }
+
+/* Eingebettete Grundkarte */
+#map.vector { background: #f3f1ec; }
+.ort { background: none; border: 0; }
+.ort span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font-size: 11.5px; font-weight: 600; color: #4b5059;
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }

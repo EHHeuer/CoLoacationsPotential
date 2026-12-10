@@ -17,14 +17,18 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const $ = (s) => document.querySelector(s);
 
-  let SITES = [], SUM = null, LAYERS = null, FILT = [];
+  let SITES = [], SUM = null, LAYERS = null, BASE = null, FILT = [];
   const state = { kl: new Set(KL), typ: "", status: "", land: "", mw: 4, as: 21, q: "" };
   let metric = "n", sortKey = "id", sortAsc = true, shown = 100;
-  let map, siteLayer, asLine;
+  let map, siteLayer, asLine, baseCtl;
 
   // ------------------------------------------------------------ Laden
-  Promise.all(["data/sites.json", "data/summary.json", "data/layers.json"].map((u) => fetch(u).then((r) => r.json())))
-    .then(([s, sum, layers]) => {
+  const getJson = (u) => fetch(u).then((r) => r.json());
+  // Grundkarte ist optional: fehlt sie, dient der Kachel-Hintergrund als Karte.
+  const getBase = () => fetch("data/basemap.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  Promise.all([getJson("data/sites.json"), getJson("data/summary.json"), getJson("data/layers.json"), getBase()])
+    .then(([s, sum, layers, base]) => {
+      BASE = base;
       SITES = s.rows.map((r) => Object.fromEntries(s.cols.map((c, i) => [c, r[i]])));
       SITES.forEach((x) => { x._q = [x.name, x.betreiber, x.gemeinde, x.kreis, x.land, x.mastr, x.as].join(" ").toLowerCase(); });
       SUM = sum; LAYERS = layers;
@@ -35,8 +39,8 @@
   function init() {
     $("#meta").textContent = `Stand der Auswertung: ${new Date(SUM.stand).toLocaleDateString("de-DE")} · ` +
       `${fmt(SUM.n_sites)} Standorte aus ${fmt(SUM.funnel.geeignet)} MaStR-Einheiten · OSM: ` +
-      `${fmt(SUM.osm.as_bab)} Autobahn-Anschlussstellen, ${fmt(SUM.osm.b_knoten)} Bundesstraßen-Knoten, ` +
-      `${fmt(SUM.osm.industrie)} Industrieflächen`;
+      `${fmt(SUM.osm.as_bab)} Anschlussstellen-Knoten an Autobahnen (je Fahrtrichtung, ohne Kreuze/Dreiecke), ` +
+      `${fmt(SUM.osm.b_knoten)} Bundesstraßen-Knoten, ${fmt(SUM.osm.industrie)} Industrieflächen ≥ 2 ha`;
     methodik();
     kpis();
     filtersUI();
@@ -135,11 +139,44 @@
 
   // ------------------------------------------------------------ Karte
   function initMap() {
-    map = L.map("map", { preferCanvas: true, zoomSnap: 0.5 }).setView([51.2, 10.4], 6);
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-      maxZoom: 18, subdomains: "abcd",
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende &copy; <a href="https://carto.com/attributions">CARTO</a>',
-    }).addTo(map);
+    map = L.map("map", { preferCanvas: true, zoomSnap: 0.5, minZoom: 5, maxZoom: 17 }).setView([51.2, 10.4], 6);
+    // Eingebettete Vektor-Grundkarte (OSM-Auszug, statische Datei) unter den Standorten
+    map.createPane("base").style.zIndex = 250;
+    const lp = map.createPane("labels"); lp.style.zIndex = 450; lp.style.pointerEvents = "none";
+    const vec = { pane: "base", interactive: false, renderer: L.canvas({ pane: "base" }) };
+    // Kacheln der deutschen OSM-Community (deutsche Beschriftung), ohne API-Schlüssel
+    const tiles = L.tileLayer("https://tile.openstreetmap.de/{z}/{x}/{y}.png", {
+      maxZoom: 18,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende',
+    });
+    const none = L.layerGroup();
+    none.getAttribution = () => '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende (eingebettete Grundkarte)';
+    const baseLayers = { "Eingebettete Grundkarte (offline)": none, "OpenStreetMap-Kacheln (online)": tiles };
+    const vecOverlays = {};
+    if (BASE) {
+      const lines = (arr, st) => L.polyline(arr, { ...vec, ...st });
+      const grenze = lines(BASE.grenze, { color: "#8a8f98", weight: 1.2, dashArray: "4 3" });
+      const bstr = lines(BASE.bstrasse, { color: "#c9cdd3", weight: 1 });
+      const bab = lines(BASE.autobahn, { color: "#4b5059", weight: 1.8 });
+      const orte = L.layerGroup();
+      const drawOrte = () => {
+        orte.clearLayers();
+        const z = map.getZoom(), minEw = z < 7 ? 500000 : z < 8 ? 200000 : z < 9 ? 100000 : 0;
+        BASE.orte.filter((o) => o[3] >= minEw).forEach((o) => L.marker([o[0], o[1]], {
+          pane: "labels", interactive: false, keyboard: false,
+          icon: L.divIcon({ className: "ort", html: `<span>${esc(o[2])}</span>`, iconSize: null }),
+        }).addTo(orte));
+      };
+      map.on("zoomend", drawOrte); drawOrte();
+      [grenze, bstr, bab, orte].forEach((l) => l.addTo(map));
+      Object.assign(vecOverlays, { "Ländergrenzen": grenze, "Autobahnen": bab, "Bundesstraßen": bstr, "Großstädte": orte });
+      none.addTo(map);
+      $("#map").classList.add("vector");
+    } else {
+      tiles.addTo(map);
+    }
+    map.on("baselayerchange", (e) => $("#map").classList.toggle("vector", e.layer === none));
+    baseCtl = { baseLayers, vecOverlays };
     siteLayer = L.layerGroup().addTo(map);
     const overlays = {};
     for (const [key, st] of Object.entries(LAYER_STYLE)) {
@@ -152,7 +189,7 @@
       });
       overlays[`<span style="color:${st.color}">■</span> ${st.label} (${fmt((LAYERS[key] || []).length)})`] = g;
     }
-    L.control.layers(null, overlays, { collapsed: true }).addTo(map);
+    L.control.layers(BASE ? baseCtl.baseLayers : null, { ...baseCtl.vecOverlays, ...overlays }, { collapsed: true }).addTo(map);
     L.control.scale({ imperial: false }).addTo(map);
   }
 
@@ -175,7 +212,16 @@
   function showAsLine(s) {
     if (asLine) map.removeLayer(asLine);
     if (!s.as_ll) return;
-    asLine = L.polyline([[s.lat, s.lon], s.as_ll], { color: "#191919", weight: 2, dashArray: "5 5" }).addTo(map);
+    // Linie vom Leistungsschwerpunkt (Grundlage der Bewertung); bei ausgedehnten Parks
+    // zusätzlich der Umkreis der Anlagen und die nächstgelegene Anlage
+    asLine = L.layerGroup([
+      L.polyline([[s.lat, s.lon], s.as_ll], { color: "#191919", weight: 2, dashArray: "5 5", interactive: false }),
+    ]).addTo(map);
+    if (s.ext > 0.3) {
+      L.circle([s.lat, s.lon], { radius: s.ext * 1000, color: "#191919", weight: 1, fill: false, dashArray: "2 4", interactive: false }).addTo(asLine);
+      if (s.min_ll) L.circleMarker(s.min_ll, { radius: 4, color: "#191919", weight: 1.5, fillColor: "#fff", fillOpacity: 1, interactive: false })
+        .bindTooltip("nächste Anlage des Parks").addTo(asLine);
+    }
   }
 
   function sbar(v) { return `<span class="sbar"><i style="width:${Math.round(v * 100)}%"></i></span> ${fmt(v, 2)}`; }
@@ -194,7 +240,9 @@
         <tr><td>Status</td><td>${plan > 0.01 ? `${fmt(s.betrieb, 1)} MW in Betrieb, ${fmt(plan, 1)} MW in Planung` : "in Betrieb"} · ${s.n} Einheit${s.n > 1 ? "en" : ""}</td></tr>
         <tr><td>Betreiber</td><td>${esc(s.betreiber) || "–"}</td></tr>
         <tr><td>Netz</td><td>${esc(s.spannung)} · ${esc(s.vnb) || "–"}</td></tr>
-        <tr><td>Autobahn-AS</td><td><b>${km(s.d_as)}</b> ${esc(s.as)}</td></tr>
+        <tr><td>Autobahn-AS</td><td><b>${km(s.d_as)}</b> ${esc(s.as)}${s.ext > 0.3 && s.d_as_min != null && s.d_as - s.d_as_min > 0.2
+          ? `<br><span class="muted">nächste Anlage des Parks: ${km(s.d_as_min)}</span>` : ""}</td></tr>
+        ${s.ext > 0.3 ? `<tr><td>Ausdehnung</td><td>Anlagen bis ${km(s.ext)} um das Zentrum</td></tr>` : ""}
         <tr><td>Kraftfahrstr.</td><td>${km(s.d_kfs)} ${esc(s.kfs)}</td></tr>
         <tr><td>B-Knoten</td><td>${km(s.d_b)}</td></tr>
         <tr><td>Industrie</td><td>${km(s.d_ind)} ${esc(s.ind)}${s.ind_ha ? ` (${fmt(s.ind_ha)} ha)` : ""}</td></tr>
