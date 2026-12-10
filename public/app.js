@@ -212,7 +212,16 @@
   function showAsLine(s) {
     if (asLine) map.removeLayer(asLine);
     if (!s.as_ll) return;
-    asLine = L.polyline([[s.lat, s.lon], s.as_ll], { color: "#191919", weight: 2, dashArray: "5 5" }).addTo(map);
+    // Linie vom Leistungsschwerpunkt (Grundlage der Bewertung); bei ausgedehnten Parks
+    // zusätzlich der Umkreis der Anlagen und die nächstgelegene Anlage
+    asLine = L.layerGroup([
+      L.polyline([[s.lat, s.lon], s.as_ll], { color: "#191919", weight: 2, dashArray: "5 5", interactive: false }),
+    ]).addTo(map);
+    if (s.ext > 0.3) {
+      L.circle([s.lat, s.lon], { radius: s.ext * 1000, color: "#191919", weight: 1, fill: false, dashArray: "2 4", interactive: false }).addTo(asLine);
+      if (s.min_ll) L.circleMarker(s.min_ll, { radius: 4, color: "#191919", weight: 1.5, fillColor: "#fff", fillOpacity: 1, interactive: false })
+        .bindTooltip("nächste Anlage des Parks").addTo(asLine);
+    }
   }
 
   function sbar(v) { return `<span class="sbar"><i style="width:${Math.round(v * 100)}%"></i></span> ${fmt(v, 2)}`; }
@@ -231,7 +240,9 @@
         <tr><td>Status</td><td>${plan > 0.01 ? `${fmt(s.betrieb, 1)} MW in Betrieb, ${fmt(plan, 1)} MW in Planung` : "in Betrieb"} · ${s.n} Einheit${s.n > 1 ? "en" : ""}</td></tr>
         <tr><td>Betreiber</td><td>${esc(s.betreiber) || "–"}</td></tr>
         <tr><td>Netz</td><td>${esc(s.spannung)} · ${esc(s.vnb) || "–"}</td></tr>
-        <tr><td>Autobahn-AS</td><td><b>${km(s.d_as)}</b> ${esc(s.as)}</td></tr>
+        <tr><td>Autobahn-AS</td><td><b>${km(s.d_as)}</b> ${esc(s.as)}${s.ext > 0.3 && s.d_as_min != null && s.d_as - s.d_as_min > 0.2
+          ? `<br><span class="muted">nächste Anlage des Parks: ${km(s.d_as_min)}</span>` : ""}</td></tr>
+        ${s.ext > 0.3 ? `<tr><td>Ausdehnung</td><td>Anlagen bis ${km(s.ext)} um das Zentrum</td></tr>` : ""}
         <tr><td>Kraftfahrstr.</td><td>${km(s.d_kfs)} ${esc(s.kfs)}</td></tr>
         <tr><td>B-Knoten</td><td>${km(s.d_b)}</td></tr>
         <tr><td>Industrie</td><td>${km(s.d_ind)} ${esc(s.ind)}${s.ind_ha ? ` (${fmt(s.ind_ha)} ha)` : ""}</td></tr>

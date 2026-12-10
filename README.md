@@ -46,8 +46,8 @@ python -m http.server -d public 8000
 1. **Filter:** Einheiten *in Betrieb* oder *in Planung*: Wind an Land, PV, Batteriespeicher, Biomasse, Wasser,
    Geothermie und Klärschlamm. Ausgeschlossen sind Offshore-Wind, konventionelle Kraftwerke, Pumpspeicher und
    Einheiten ohne Koordinate.
-2. **Standorte:** Einheiten, die verkettet höchstens 600 m auseinander liegen, bilden einen Standort. Jede Distanz wird
-   von der nächstgelegenen Einheit gemessen.
+2. **Standorte:** Einheiten, die verkettet höchstens 600 m auseinander liegen, bilden einen Standort. Alle Distanzen werden
+   vom Leistungsschwerpunkt des Standorts gemessen. Die nächstgelegene Anlage wird zusätzlich ausgewiesen.
 3. **Score (0–100):** 50 % Verkehr, 20 % Industrie, 20 % Leistung, 10 % Hybrid (Speicher und Erzeugung).
    Daraus ergeben sich die Klassen A (≥ 65), B (≥ 45), C (≥ 25) und D.
 

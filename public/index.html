@@ -7,7 +7,7 @@
 <meta name="claude:search" content="Interaktive Standortanalyse für Colocation von E-Lkw-Ladehubs mit Wind-, PV- und Speicheranlagen in Deutschland. Karte, Filter, Diagramme nach Bundesland und Anlagentyp sowie eine sortierbare Standortliste mit Distanzen zu Autobahn-Anschlussstellen, Bundesstraßen und Industriegebieten.">
 <meta name="description" content="Auswertung des Marktstammdatenregisters: Erzeugungsanlagen und Batteriespeicher ab 4 MW in der Nähe von Autobahn-Anschlussstellen, Bundesstraßen und Industriegebieten.">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="style.css?v=202612101955">
+<link rel="stylesheet" href="style.css?v=202612102010">
 </head>
 <body>
 <header class="hero">
@@ -102,7 +102,7 @@
         <h2>Entfernung zur nächsten Autobahn-Anschlussstelle</h2>
       </div>
       <div id="ch-as" class="vbars"></div>
-      <p class="note">Distanz in km (Luftlinie) von der nächstgelegenen Einheit des Standorts.</p>
+      <p class="note">Distanz in km (Luftlinie) vom Leistungsschwerpunkt des Standorts.</p>
     </div>
   </section>
 
@@ -151,8 +151,9 @@
         <div id="funnel"></div>
         <h3>2 · Standortbildung</h3>
         <p>Einheiten, die verkettet höchstens <b id="p-radius"></b>&nbsp;m auseinander liegen, werden zu einem Standort
-          zusammengefasst (zum Beispiel alle Anlagen eines Windparks oder PV mit Speicher). Jede Distanz wird von der
-          nächstgelegenen Einheit des Standorts gemessen, denn sie bestimmt die Länge der Kabeltrasse.</p>
+          zusammengefasst (zum Beispiel alle Anlagen eines Windparks oder PV mit Speicher). Alle Distanzen werden vom
+          Leistungsschwerpunkt des Standorts gemessen. Bei großen Parks liegt der Netzverknüpfungspunkt meist eher dort
+          als an der äußersten Anlage. Die Distanz der nächstgelegenen Anlage steht zusätzlich im Detailfenster.</p>
       </div>
       <div>
         <h3>3 · Standortmerkmale aus OpenStreetMap (Overpass API)</h3>
@@ -195,6 +196,6 @@
 
 <div id="tip" class="tip" role="tooltip" hidden></div>
 <script src="vendor/leaflet/leaflet.js"></script>
-<script src="app.js?v=202612101955"></script>
+<script src="app.js?v=202612102010"></script>
 </body>
 </html>
