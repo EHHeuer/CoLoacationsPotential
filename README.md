@@ -20,7 +20,8 @@ eigenen Anschluss zu warten.
 | `scripts/fetch_osm.py` | Overpass-Abfragen je Bundesland, Cache in `data/osm/` |
 | `scripts/analyze.py` | Filter, Standortbildung, Distanzen, Score, Export nach `public/data/` |
 | `scripts/build_basemap.py` | Eingebettete Grundkarte (Grenzen, Autobahnen, Bundesstraßen, Großstädte) nach `public/data/basemap.json` |
-| `public/` | Die Seite (HTML/CSS/JS mit Leaflet, ohne Build-Schritt) |
+| `public/index.html` | Animierte Startseite: Intro, Kartenaufbau mit Sound (Web Audio, ohne Audiodateien), Erklärung des integrierten Energie-Hubs |
+| `public/karte.html` | Interaktive Auswertung: Karte, Filter, Top-Standorte, Diagramme, Standortliste, Methodik (Leaflet, ohne Build-Schritt) |
 | `.gitlab-ci.yml` | Job `pages` veröffentlicht `public/`. Der manuelle Job `refresh-data` erzeugt die Daten neu. |
 
 ## Lokal ausführen
@@ -55,11 +56,11 @@ Die Parameter stehen oben in `scripts/analyze.py`. Alle Distanzen sind Luftlinie
 
 ## Karte ohne API
 
-Die Seite lädt zur Laufzeit nur eigene statische Dateien. Die Grundkarte ist ein vereinfachter OSM-Auszug
+Die Seite lädt zur Laufzeit nur eigene statische Dateien, auch die Schriften (Archivo und Inter, selbst gehostet in `public/vendor/fonts/`). Die Grundkarte ist ein vereinfachter OSM-Auszug
 (`public/data/basemap.json`). Er entsteht beim Build einmalig über Overpass, ohne API-Schlüssel. Die Kacheln von
 openstreetmap.de dienen als Hintergrund, solange `basemap.json` fehlt, und brauchen ebenfalls keinen Schlüssel.
 
 ## Lizenzen
 
 MaStR: Datenlizenz Deutschland – Namensnennung 2.0. OSM-Daten: © OpenStreetMap-Mitwirkende, ODbL.
-Leaflet: BSD-2-Clause. Kartenkacheln: openstreetmap.de (© OpenStreetMap-Mitwirkende).
+Leaflet: BSD-2-Clause. Schriften Archivo und Inter: SIL Open Font License 1.1. Kartenkacheln: openstreetmap.de (© OpenStreetMap-Mitwirkende).

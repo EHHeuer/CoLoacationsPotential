@@ -3,24 +3,42 @@
   "use strict";
 
   const KL = ["A", "B", "C", "D"];
-  const KCOL = { A: "#0f4a96", B: "#2370cd", C: "#519ced", D: "#84b9f3" };
+  const KCOL = { A: "#cce3fd", B: "#6aabf1", C: "#2370cd", D: "#1757ac" };
   const TYP = { wind: "Wind", pv: "Photovoltaik", bess: "Batteriespeicher", hybrid: "Hybrid", other: "Weitere EE" };
   const LAYER_STYLE = {
-    as_bab: { color: "#191919", label: "Autobahn-Anschlussstelle" },
-    as_kfs: { color: "#666666", label: "Abfahrt Kraftfahrstraße" },
-    rast: { color: "#f47230", label: "Rastanlage / Autohof" },
-    industrie: { color: "#6a4ce2", label: "Industriegebiet ≥ 10 ha" },
+    as_bab: { color: "#f2f6fb", label: "Autobahn-Anschlussstelle" },
+    as_kfs: { color: "#8b97a8", label: "Abfahrt Kraftfahrstraße" },
+    rast: { color: "#e76624", label: "Rastanlage / Autohof" },
+    industrie: { color: "#a78bfa", label: "Industriegebiet ≥ 10 ha" },
   };
 
   const fmt = (v, d = 0) => v.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
   const km = (v) => (v == null || !isFinite(v) ? "–" : v < 10 ? fmt(v, 1) + " km" : fmt(v, 0) + " km");
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const $ = (s) => document.querySelector(s);
+  const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const easeOut = (t) => 1 - Math.pow(1 - t, 4);
+  function countUp(el, to, dec, suffix = "", dur = 1600) {
+    if (REDUCED) { el.textContent = fmt(to, dec) + suffix; return; }
+    const t0 = performance.now();
+    const step = (now) => { const k = Math.min(1, (now - t0) / dur); el.textContent = fmt(to * easeOut(k), dec) + suffix; if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+  const RING = 150.8;
+  const ring = (score, size = 58) => `<svg class="ring" viewBox="0 0 58 58" width="${size}" height="${size}" aria-hidden="true">
+    <circle class="bg" cx="29" cy="29" r="24"/><circle class="fg" cx="29" cy="29" r="24" style="--off:${(RING * (1 - score / 100)).toFixed(1)}"/>
+    <text x="29" y="30">${fmt(score, 0)}</text></svg>`;
+  // Abschnitte beim Scrollen einblenden
+  const io = new IntersectionObserver((es) => es.forEach((e) => {
+    if (!e.isIntersecting) return;
+    e.target.classList.add("in"); io.unobserve(e.target);
+    if (e.target.id === "map") mapIntro();
+  }), { threshold: 0.18 });
 
   let SITES = [], SUM = null, LAYERS = null, BASE = null, FILT = [];
   const state = { kl: new Set(KL), typ: "", status: "", land: "", mw: 4, as: 21, q: "" };
   let metric = "n", sortKey = "id", sortAsc = true, shown = 100;
-  let map, siteLayer, asLine, baseCtl;
+  let map, siteLayer, siteRenderer, asLine, baseCtl, introDone = false;
 
   // ------------------------------------------------------------ Laden
   const getJson = (u) => fetch(u).then((r) => r.json());
@@ -47,19 +65,23 @@
     legends();
     initMap();
     update();
+    heroFx();
+    document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+    io.observe($("#map"));
   }
 
   // ------------------------------------------------------------ KPIs
   function kpis() {
     const t = SUM, ka = t.klassen.A, kb = t.klassen.B, k3 = t.korridor["3"];
     const tiles = [
-      ["Standorte gesamt", fmt(t.n_sites), `${fmt(t.mw_total / 1000, 1)} GW installierte bzw. geplante Leistung`],
-      ["Klasse A", fmt(ka.n), `${fmt(ka.mw / 1000, 1)} GW · Score ≥ ${t.parameter.klassen.A}`],
-      ["Klasse A + B", fmt(ka.n + kb.n), `${fmt((ka.mw + kb.mw) / 1000, 1)} GW · Score ≥ ${t.parameter.klassen.B}`],
-      ["≤ 3 km zur Autobahn-AS", fmt(k3.n), `${fmt(k3.mw / 1000, 1)} GW · davon ≤ 1 km: ${fmt(t.korridor["1"].n)}`],
+      ["Standorte gesamt", t.n_sites, `${fmt(t.mw_total / 1000, 1)} GW installierte bzw. geplante Leistung`, "#8b97a8"],
+      ["Klasse A", ka.n, `${fmt(ka.mw / 1000, 1)} GW · Score ≥ ${t.parameter.klassen.A}`, KCOL.A],
+      ["Klasse A + B", ka.n + kb.n, `${fmt((ka.mw + kb.mw) / 1000, 1)} GW · Score ≥ ${t.parameter.klassen.B}`, KCOL.B],
+      ["≤ 3 km zur Autobahn-AS", k3.n, `${fmt(k3.mw / 1000, 1)} GW · davon ≤ 1 km: ${fmt(t.korridor["1"].n)}`, "#f2f6fb"],
     ];
-    $("#kpis").innerHTML = tiles.map(([l, v, s]) =>
-      `<div class="kpi"><div class="k-label">${l}</div><div class="k-val">${v}</div><div class="k-sub">${s}</div></div>`).join("");
+    $("#kpis").innerHTML = tiles.map(([l, v, s, c], i) =>
+      `<div class="kpi" style="--kc:${c};animation-delay:${0.55 + i * 0.12}s"><div class="k-label">${l}</div><div class="k-val" data-v="${v}">0</div><div class="k-sub">${s}</div></div>`).join("");
+    document.querySelectorAll(".kpi .k-val").forEach((el, i) => setTimeout(() => countUp(el, +el.dataset.v, 0, "", 1800), 600 + i * 120));
   }
 
   // ------------------------------------------------------------ Filter
@@ -125,8 +147,66 @@
     drawSites();
     charts();
     table();
+    topGrid();
     const mw = FILT.reduce((a, s) => a + s.mw, 0);
     $("#map-sub").textContent = `${fmt(FILT.length)} von ${fmt(SITES.length)} Standorten · ${fmt(mw / 1000, 1)} GW`;
+  }
+
+  // ------------------------------------------------------------ Top-Standorte
+  function topGrid() {
+    const top = FILT.filter((s) => s.klasse === "A").sort((a, b) => a.id - b.id).slice(0, 12);
+    const el = $("#topgrid");
+    el.innerHTML = top.length ? top.map((s, i) => `<button type="button" class="tc" data-id="${s.id}" style="transition-delay:${i * 60}ms">
+      ${ring(s.score)}<span class="rank">#${s.id}</span>
+      <b>${esc(s.name)}</b>
+      <span class="l2">${TYP[s.typ]} · ${fmt(s.mw, 0)} MW · ${esc(s.kreis || s.land)}</span>
+      <span class="l3">${km(s.d_as)} zur AS ${esc(s.as.replace(/^\d+[a-z]?\s*/, ""))}</span></button>`).join("")
+      : `<p class="note">Keine Standorte der Klasse A in der aktuellen Auswahl.</p>`;
+    el.onclick = (e) => { const b = e.target.closest(".tc"); if (b) focusSite(SITES[Number(b.dataset.id) - 1]); };
+  }
+
+  function focusSite(s) {
+    if (pending) { introDone = true; pending.forEach((m) => m.addTo(siteLayer)); pending = null; }
+    $("#map").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "end" });
+    setTimeout(() => {
+      map.flyTo([s.lat, s.lon], 12, { duration: REDUCED ? 0 : 1.6 });
+      map.once("moveend", () => siteLayer.eachLayer((m) => { if (m._site === s) m.openPopup(); }));
+    }, REDUCED ? 0 : 450);
+  }
+
+  // ------------------------------------------------------------ Hero-Hintergrund: Deutschland aus Lichtpunkten
+  function heroFx() {
+    const cv = $("#heroFx"); if (!cv) return;
+    const ctx = cv.getContext("2d"), hero = cv.parentElement;
+    let W, H, pts, visible = true;
+    const size = () => {
+      const dpr = Math.min(2, devicePixelRatio || 1);
+      W = hero.clientWidth; H = hero.clientHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // Deutschland rechts im Hero, Höhe ~ 95 % des Heros
+      const h = H * 0.95, sc = h / 8.3, cx = W > 900 ? W * 0.76 : W * 0.5;
+      const k = Math.cos(51 * Math.PI / 180);
+      pts = SITES.map((s) => ({ x: cx + (s.lon - 10.4) * sc * k, y: H * 0.5 - (s.lat - 51.2) * sc, a: s.klasse === "A",
+        r: s.klasse === "A" ? 1.6 : 0.9, c: KCOL[s.klasse], ph: Math.random() * 6.28, t: Math.random() }));
+    };
+    size(); addEventListener("resize", size);
+    new IntersectionObserver((es) => { visible = es[0].isIntersecting; }).observe(hero);
+    const t0 = performance.now();
+    const frame = (now) => {
+      requestAnimationFrame(frame);
+      if (!visible) return;
+      const T = (now - t0) / 1000;
+      ctx.clearRect(0, 0, W, H);
+      for (const p of pts) {
+        const k = REDUCED ? 1 : Math.min(1, Math.max(0, (T - p.t * 1.6) / 0.6));
+        if (k <= 0) continue;
+        const tw = p.a ? 0.55 + 0.45 * Math.sin(T * 2 + p.ph) : 0.5;
+        ctx.globalAlpha = k * tw * (W > 900 ? 0.85 : 0.35);
+        ctx.fillStyle = p.c;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (p.a ? 1 + 0.3 * Math.sin(T * 2 + p.ph) : 1), 0, 6.283); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    };
+    requestAnimationFrame(frame);
   }
 
   // ------------------------------------------------------------ Legenden
@@ -155,9 +235,11 @@
     const vecOverlays = {};
     if (BASE) {
       const lines = (arr, st) => L.polyline(arr, { ...vec, ...st });
-      const grenze = lines(BASE.grenze, { color: "#8a8f98", weight: 1.2, dashArray: "4 3" });
-      const bstr = lines(BASE.bstrasse, { color: "#c9cdd3", weight: 1 });
-      const bab = lines(BASE.autobahn, { color: "#4b5059", weight: 1.8 });
+      const grenze = lines(BASE.grenze, { color: "#3f5274", weight: 1.2, dashArray: "3 4" });
+      const bstr = lines(BASE.bstrasse, { color: "#1d2c48", weight: 1 });
+      const babGlow = lines(BASE.autobahn, { color: "#6aabf1", weight: 6, opacity: 0.12 });
+      const babCore = lines(BASE.autobahn, { color: "#dbe9fb", weight: 1.4, opacity: 0.75 });
+      const bab = L.layerGroup([babGlow, babCore]);
       const orte = L.layerGroup();
       const drawOrte = () => {
         orte.clearLayers();
@@ -177,13 +259,15 @@
     }
     map.on("baselayerchange", (e) => $("#map").classList.toggle("vector", e.layer === none));
     baseCtl = { baseLayers, vecOverlays };
+    map.createPane("sites").style.zIndex = 420;
+    siteRenderer = L.canvas({ pane: "sites", padding: 0.3 });
     siteLayer = L.layerGroup().addTo(map);
     const overlays = {};
     for (const [key, st] of Object.entries(LAYER_STYLE)) {
       const g = L.layerGroup();
       (LAYERS[key] || []).forEach((p) => {
         const r = key === "industrie" ? Math.max(3, Math.min(9, Math.sqrt(p[3]) / 2.5)) : 3;
-        L.circleMarker([p[0], p[1]], { radius: r, color: "#fff", weight: 1, fillColor: st.color, fillOpacity: key === "industrie" ? 0.55 : 0.9 })
+        L.circleMarker([p[0], p[1]], { radius: r, color: "#070b14", weight: 1, fillColor: st.color, fillOpacity: key === "industrie" ? 0.55 : 0.9 })
           .bindTooltip(`${st.label}${p[2] ? ": " + esc(p[2]) : ""}${key === "industrie" ? ` (${fmt(p[3])} ha)` : ""}`)
           .addTo(g);
       });
@@ -197,16 +281,38 @@
     siteLayer.clearLayers();
     if (asLine) { map.removeLayer(asLine); asLine = null; }
     const order = [...FILT].sort((a, b) => KL.indexOf(b.klasse) - KL.indexOf(a.klasse) || b.mw - a.mw);
-    for (const s of order) {
+    const make = (s) => {
       const m = L.circleMarker([s.lat, s.lon], {
-        radius: Math.max(3, Math.min(16, Math.sqrt(s.mw) * 0.9)),
-        color: "#ffffff", weight: 1, fillColor: KCOL[s.klasse], fillOpacity: 0.9,
+        renderer: siteRenderer, pane: "sites",
+        radius: Math.max(2.5, Math.min(14, Math.sqrt(s.mw) * 0.75)),
+        color: "#070b14", weight: 0.8, fillColor: KCOL[s.klasse], fillOpacity: s.klasse === "A" ? 0.95 : 0.85,
       });
+      m._site = s;
       m.bindTooltip(`${esc(s.name)} · Klasse ${s.klasse} · ${fmt(s.mw, 1)} MW`);
-      m.bindPopup(() => popup(s), { maxWidth: 340 });
+      m.bindPopup(() => popup(s), { maxWidth: 360 });
       m.on("popupopen", () => showAsLine(s));
-      m.addTo(siteLayer);
-    }
+      return m;
+    };
+    if (introDone || REDUCED) { order.forEach((s) => make(s).addTo(siteLayer)); return; }
+    pending = order.map(make);
+  }
+  let pending = null;
+
+  // Erster Auftritt der Karte: Hineinfliegen, dann Standorte von Klasse D bis A nacheinander
+  function mapIntro() {
+    if (introDone) return;
+    introDone = true;
+    if (!pending) return;
+    const list = pending; pending = null;
+    map.setView([51.2, 10.4], 5, { animate: false });
+    map.flyTo([51.2, 10.4], 6, { duration: 1.8 });
+    let i = 0;
+    const per = Math.ceil(list.length / 60);
+    const step = () => {
+      for (let n = 0; n < per && i < list.length; n++, i++) list[i].addTo(siteLayer);
+      if (i < list.length) requestAnimationFrame(step);
+    };
+    setTimeout(() => requestAnimationFrame(step), 300);
   }
 
   function showAsLine(s) {
@@ -215,24 +321,26 @@
     // Linie vom Leistungsschwerpunkt (Grundlage der Bewertung); bei ausgedehnten Parks
     // zusätzlich der Umkreis der Anlagen und die nächstgelegene Anlage
     asLine = L.layerGroup([
-      L.polyline([[s.lat, s.lon], s.as_ll], { color: "#191919", weight: 2, dashArray: "5 5", interactive: false }),
+      L.polyline([[s.lat, s.lon], s.as_ll], { color: "#6aabf1", weight: 7, opacity: 0.25, interactive: false }),
+      L.polyline([[s.lat, s.lon], s.as_ll], { color: "#f2f6fb", weight: 2, dashArray: "6 6", interactive: false }),
+      L.circleMarker(s.as_ll, { radius: 5, color: "#070b14", weight: 1.5, fillColor: "#f2f6fb", fillOpacity: 1, interactive: false }),
     ]).addTo(map);
     if (s.ext > 0.3) {
-      L.circle([s.lat, s.lon], { radius: s.ext * 1000, color: "#191919", weight: 1, fill: false, dashArray: "2 4", interactive: false }).addTo(asLine);
-      if (s.min_ll) L.circleMarker(s.min_ll, { radius: 4, color: "#191919", weight: 1.5, fillColor: "#fff", fillOpacity: 1, interactive: false })
+      L.circle([s.lat, s.lon], { radius: s.ext * 1000, color: "#8fb4e0", weight: 1, fill: false, dashArray: "2 4", interactive: false }).addTo(asLine);
+      if (s.min_ll) L.circleMarker(s.min_ll, { radius: 4, color: "#8fb4e0", weight: 1.5, fillColor: "#070b14", fillOpacity: 1, interactive: false })
         .bindTooltip("nächste Anlage des Parks").addTo(asLine);
     }
   }
 
-  function sbar(v) { return `<span class="sbar"><i style="width:${Math.round(v * 100)}%"></i></span> ${fmt(v, 2)}`; }
+  function sbar(v) { return `<span class="sbar"><i style="--w:${Math.round(v * 100)}%"></i></span> ${fmt(v, 2)}`; }
 
   function popup(s) {
     const mix = [["Wind", s.wind], ["PV", s.pv], ["Speicher", s.bess], ["Weitere EE", s.other]]
       .filter((x) => x[1] > 0).map((x) => `${x[0]} ${fmt(x[1], 1)}`).join(" · ");
     const plan = s.mw - s.betrieb;
     return `<div class="pop">
-      <h4>${esc(s.name)}</h4>
-      <div class="muted">${esc(s.gemeinde)}, ${esc(s.kreis)} (${esc(s.land)})</div>
+      <div class="ph"><div><h4>${esc(s.name)}</h4>
+      <div class="muted">${esc(s.gemeinde)}, ${esc(s.kreis)} (${esc(s.land)})</div></div>${ring(s.score, 52)}</div>
       <p><span class="badge"><span class="sw" style="background:${KCOL[s.klasse]}"></span>Klasse ${s.klasse}</span>
         · Score <b>${fmt(s.score, 1)}</b> · Rang ${fmt(s.id)}</p>
       <table>
@@ -358,10 +466,7 @@
     $("#tbl-more").hidden = shown >= rows.length;
     $("#tbl tbody").onclick = (e) => {
       const tr = e.target.closest("tr"); if (!tr) return;
-      const s = SITES[Number(tr.dataset.id) - 1];
-      map.setView([s.lat, s.lon], 12);
-      $("#map").scrollIntoView({ behavior: "smooth", block: "center" });
-      siteLayer.eachLayer((m) => { const ll = m.getLatLng(); if (ll.lat === s.lat && ll.lng === s.lon) m.openPopup(); });
+      focusSite(SITES[Number(tr.dataset.id) - 1]);
     };
   }
 
