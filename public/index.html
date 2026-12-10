@@ -7,7 +7,7 @@
 <meta name="claude:search" content="Interaktive Standortanalyse für Colocation von E-Lkw-Ladehubs mit Wind-, PV- und Speicheranlagen in Deutschland. Karte, Filter, Diagramme nach Bundesland und Anlagentyp sowie eine sortierbare Standortliste mit Distanzen zu Autobahn-Anschlussstellen, Bundesstraßen und Industriegebieten.">
 <meta name="description" content="Auswertung des Marktstammdatenregisters: Erzeugungsanlagen und Batteriespeicher ab 4 MW in der Nähe von Autobahn-Anschlussstellen, Bundesstraßen und Industriegebieten.">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="style.css?v=202612101803">
+<link rel="stylesheet" href="style.css?v=202612101955">
 </head>
 <body>
 <header class="hero">
@@ -157,7 +157,7 @@
       <div>
         <h3>3 · Standortmerkmale aus OpenStreetMap (Overpass API)</h3>
         <ul>
-          <li><b>Autobahn-Anschlussstellen:</b> <code>highway=motorway_junction</code> auf <code>highway=motorway</code></li>
+          <li><b>Autobahn-Anschlussstellen:</b> <code>highway=motorway_junction</code> auf <code>highway=motorway</code>, ohne Autobahnkreuze und -dreiecke</li>
           <li><b>Abfahrten an Kraftfahrstraßen:</b> <code>highway=motorway_junction</code> auf <code>highway=trunk</code>
             (autobahnähnlich ausgebaute Bundesstraßen)</li>
           <li><b>Bundesstraßen-Knoten:</b> Knotenpunkte von Straßen mit <code>ref=B …</code> mit anderen klassifizierten
@@ -195,6 +195,6 @@
 
 <div id="tip" class="tip" role="tooltip" hidden></div>
 <script src="vendor/leaflet/leaflet.js"></script>
-<script src="app.js?v=202612101803"></script>
+<script src="app.js?v=202612101955"></script>
 </body>
 </html>

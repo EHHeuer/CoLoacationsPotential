@@ -39,8 +39,8 @@
   function init() {
     $("#meta").textContent = `Stand der Auswertung: ${new Date(SUM.stand).toLocaleDateString("de-DE")} · ` +
       `${fmt(SUM.n_sites)} Standorte aus ${fmt(SUM.funnel.geeignet)} MaStR-Einheiten · OSM: ` +
-      `${fmt(SUM.osm.as_bab)} Autobahn-Anschlussstellen, ${fmt(SUM.osm.b_knoten)} Bundesstraßen-Knoten, ` +
-      `${fmt(SUM.osm.industrie)} Industrieflächen`;
+      `${fmt(SUM.osm.as_bab)} Anschlussstellen-Knoten an Autobahnen (je Fahrtrichtung, ohne Kreuze/Dreiecke), ` +
+      `${fmt(SUM.osm.b_knoten)} Bundesstraßen-Knoten, ${fmt(SUM.osm.industrie)} Industrieflächen ≥ 2 ha`;
     methodik();
     kpis();
     filtersUI();

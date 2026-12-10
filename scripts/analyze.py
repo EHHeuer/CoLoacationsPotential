@@ -14,6 +14,7 @@ Ausgaben (für die Seite in public/)
 import csv
 import json
 import math
+import re
 from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
@@ -116,7 +117,11 @@ def load_units():
 
 
 # ---------------------------------------------------------------- OSM laden
-def load_points(layer):
+# Autobahnkreuze und -dreiecke verbinden nur Autobahnen: dort gibt es keine Abfahrt ins Umland
+KREUZ = re.compile(r"\b(Kreuz|Dreieck|Autobahnkreuz|Autobahndreieck|AK|AD)\b")
+
+
+def load_points(layer, ohne_kreuze=False):
     """Punkte (lat, lon, label) aus Node-/Center-Ausgaben."""
     pts = []
     for f in sorted(OSM.glob(f"{layer}_*.json")):
@@ -129,6 +134,8 @@ def load_points(layer):
                 continue
             t = e.get("tags", {})
             label = " ".join(x for x in [t.get("ref", ""), t.get("name", "")] if x).strip()
+            if ohne_kreuze and KREUZ.search(t.get("name", "")):
+                continue
             pts.append((e["type"][0] + str(e["id"]), lat, lon, label))
     seen, out = set(), []
     for p in pts:  # Elemente an Landesgrenzen kommen doppelt vor
@@ -242,8 +249,8 @@ def main():
     uxy = np.c_[TO_M.transform([u["lon"] for u in units], [u["lat"] for u in units])]
 
     # Referenzlayer
-    as_bab = load_points("as_bab")
-    as_trunk = load_points("as_trunk")
+    as_bab = load_points("as_bab", ohne_kreuze=True)
+    as_trunk = load_points("as_trunk", ohne_kreuze=True)
     b_kn = load_points("b_knoten")
     rast = load_points("rast")
     ind = load_industry()
