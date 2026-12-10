@@ -144,13 +144,14 @@
     map.createPane("base").style.zIndex = 250;
     const lp = map.createPane("labels"); lp.style.zIndex = 450; lp.style.pointerEvents = "none";
     const vec = { pane: "base", interactive: false, renderer: L.canvas({ pane: "base" }) };
-    const tiles = L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-      maxZoom: 18, subdomains: "abcd",
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende &copy; <a href="https://carto.com/attributions">CARTO</a>',
+    // Kacheln der deutschen OSM-Community (deutsche Beschriftung), ohne API-Schlüssel
+    const tiles = L.tileLayer("https://tile.openstreetmap.de/{z}/{x}/{y}.png", {
+      maxZoom: 18,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende',
     });
     const none = L.layerGroup();
     none.getAttribution = () => '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende (eingebettete Grundkarte)';
-    const baseLayers = { "Eingebettete Grundkarte (offline)": none, "CARTO-Kacheln (online)": tiles };
+    const baseLayers = { "Eingebettete Grundkarte (offline)": none, "OpenStreetMap-Kacheln (online)": tiles };
     const vecOverlays = {};
     if (BASE) {
       const lines = (arr, st) => L.polyline(arr, { ...vec, ...st });

@@ -56,10 +56,10 @@ Die Parameter stehen oben in `scripts/analyze.py`. Alle Distanzen sind Luftlinie
 ## Karte ohne API
 
 Die Seite lädt zur Laufzeit nur eigene statische Dateien. Die Grundkarte ist ein vereinfachter OSM-Auszug
-(`public/data/basemap.json`). Er entsteht beim Build einmalig über Overpass, ohne API-Schlüssel. Die CARTO-Kacheln sind
-nur eine optionale Ebene, die ebenfalls keinen Schlüssel braucht.
+(`public/data/basemap.json`). Er entsteht beim Build einmalig über Overpass, ohne API-Schlüssel. Die Kacheln von
+openstreetmap.de dienen als Hintergrund, solange `basemap.json` fehlt, und brauchen ebenfalls keinen Schlüssel.
 
 ## Lizenzen
 
 MaStR: Datenlizenz Deutschland – Namensnennung 2.0. OSM-Daten: © OpenStreetMap-Mitwirkende, ODbL.
-Leaflet: BSD-2-Clause. Kartenkacheln: CARTO.
+Leaflet: BSD-2-Clause. Kartenkacheln: openstreetmap.de (© OpenStreetMap-Mitwirkende).
