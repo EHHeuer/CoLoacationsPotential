@@ -1,0 +1,33 @@
+# GitLab Pages: veröffentlicht den Ordner public/.
+# Die Auswertung (data/osm + public/data) liegt versioniert im Repository.
+# Mit dem manuellen Job "refresh-data" lassen sich OSM-Daten und Auswertung neu erzeugen.
+
+stages:
+  - data
+  - deploy
+
+refresh-data:
+  stage: data
+  image: python:3.12-slim
+  when: manual
+  script:
+    - pip install --quiet -r requirements.txt
+    - python scripts/fetch_osm.py --force
+    - python scripts/analyze.py
+  artifacts:
+    paths:
+      - public/data/
+      - data/osm/
+    expire_in: 30 days
+
+pages:
+  stage: deploy
+  image: alpine:latest
+  script:
+    - test -f public/data/sites.json
+    - echo "Veröffentliche public/"
+  artifacts:
+    paths:
+      - public
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

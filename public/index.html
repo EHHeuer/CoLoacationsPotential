@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Colocation-Potenzial E-Lkw-Ladehubs Deutschland</title>
+<meta name="claude:search" content="Interaktive Standortanalyse für Colocation von E-Lkw-Ladehubs mit Wind-, PV- und Speicheranlagen in Deutschland. Karte, Filter, Diagramme nach Bundesland und Anlagentyp sowie eine sortierbare Standortliste mit Distanzen zu Autobahn-Anschlussstellen, Bundesstraßen und Industriegebieten.">
+<meta name="description" content="Auswertung des Marktstammdatenregisters: Erzeugungsanlagen und Batteriespeicher ab 4 MW in der Nähe von Autobahn-Anschlussstellen, Bundesstraßen und Industriegebieten.">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <p class="eyebrow">Standortanalyse · Integrierte Energie-Hubs</p>
+    <h1>Colocation-Potenzial für E-Lkw-Ladehubs in Deutschland</h1>
+    <p class="lead">Welche Wind-, PV- und Speicheranlagen ab 4&nbsp;MW liegen so nah an Autobahn-Anschlussstellen,
+      Bundesstraßen und Industriegebieten, dass sich ein Ladehub den Netzanschluss mit ihnen teilen könnte?
+      Grundlage sind das Marktstammdatenregister und OpenStreetMap.</p>
+    <p class="meta" id="meta">Daten werden geladen …</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="kpis" id="kpis" aria-label="Kennzahlen"></section>
+
+  <section class="filters" aria-label="Filter">
+    <div class="f">
+      <span class="f-label">Klasse</span>
+      <div class="chips" id="f-klasse"></div>
+    </div>
+    <label class="f">
+      <span class="f-label">Anlagentyp</span>
+      <select id="f-typ">
+        <option value="">Alle</option>
+        <option value="wind">Wind</option>
+        <option value="pv">Photovoltaik</option>
+        <option value="bess">Batteriespeicher</option>
+        <option value="hybrid">Hybrid (mehrere Typen)</option>
+        <option value="other">Weitere EE</option>
+      </select>
+    </label>
+    <label class="f">
+      <span class="f-label">Status</span>
+      <select id="f-status">
+        <option value="">Alle</option>
+        <option value="betrieb">In Betrieb</option>
+        <option value="planung">In Planung (ganz/teilweise)</option>
+      </select>
+    </label>
+    <label class="f">
+      <span class="f-label">Bundesland</span>
+      <select id="f-land"><option value="">Alle</option></select>
+    </label>
+    <label class="f">
+      <span class="f-label">Leistung ab <b id="v-mw">4</b>&nbsp;MW</span>
+      <input type="range" id="f-mw" min="4" max="200" step="1" value="4">
+    </label>
+    <label class="f">
+      <span class="f-label">Autobahn-AS bis <b id="v-as">alle</b></span>
+      <input type="range" id="f-as" min="1" max="21" step="1" value="21">
+    </label>
+    <label class="f f-grow">
+      <span class="f-label">Suche</span>
+      <input type="search" id="f-q" placeholder="Name, Betreiber, Gemeinde, Kreis …">
+    </label>
+    <button type="button" class="btn-ghost" id="f-reset">Zurücksetzen</button>
+  </section>
+
+  <section class="card map-card">
+    <div class="card-head">
+      <h2>Karte der Standorte</h2>
+      <p class="sub" id="map-sub"></p>
+    </div>
+    <div class="legend" id="legend-map"></div>
+    <div id="map" role="region" aria-label="Karte"></div>
+    <p class="note">Kreisgröße nach installierter Leistung, Farbe nach Potenzialklasse. Über das Ebenen-Symbol oben rechts lassen sich
+      Anschlussstellen, Rastanlagen und Industriegebiete (ab 10&nbsp;ha) einblenden. Ein Klick auf einen Standort zeigt Details
+      und eine Linie zur nächsten Autobahn-Anschlussstelle.</p>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <div class="card-head">
+        <h2>Standorte je Bundesland nach Klasse</h2>
+        <div class="seg" role="group" aria-label="Kennzahl">
+          <button type="button" data-metric="n" class="on">Anzahl</button>
+          <button type="button" data-metric="mw">MW</button>
+        </div>
+      </div>
+      <div class="legend legend-k"></div>
+      <div id="ch-land" class="hbars"></div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <h2>Standorte je Anlagentyp nach Klasse</h2>
+      </div>
+      <div class="legend legend-k"></div>
+      <div id="ch-typ" class="hbars"></div>
+      <div class="card-head mt">
+        <h2>Entfernung zur nächsten Autobahn-Anschlussstelle</h2>
+      </div>
+      <div id="ch-as" class="vbars"></div>
+      <p class="note">Distanz in km (Luftlinie) von der nächstgelegenen Einheit des Standorts.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Standortliste</h2>
+      <p class="sub" id="tbl-sub"></p>
+      <button type="button" class="btn" id="dl-csv">CSV der Auswahl herunterladen</button>
+    </div>
+    <div class="tbl-wrap">
+      <table id="tbl">
+        <thead><tr>
+          <th data-k="id" class="num">Rang</th>
+          <th data-k="klasse">Klasse</th>
+          <th data-k="score" class="num">Score</th>
+          <th data-k="name">Standort</th>
+          <th data-k="typ">Typ</th>
+          <th data-k="mw" class="num">MW</th>
+          <th data-k="land">Bundesland / Kreis</th>
+          <th data-k="d_as" class="num">Autobahn-AS</th>
+          <th data-k="d_b" class="num">B-Knoten</th>
+          <th data-k="d_ind" class="num">Industrie</th>
+          <th data-k="spannung">Netz</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <button type="button" class="btn-ghost" id="tbl-more">Weitere 100 anzeigen</button>
+  </section>
+
+  <section class="card method" id="methodik">
+    <h2>Methodik</h2>
+    <div class="cols">
+      <div>
+        <h3>Warum Colocation?</h3>
+        <p>Ein E-Lkw-Ladehub braucht schnell eine Anschlussleistung von rund 4&nbsp;MW. Neue Netzanschlüsse dauern in Deutschland oft
+          mehrere Jahre. Ein <em>integrierter Energie-Hub</em> teilt sich deshalb einen Netzanschluss mit erneuerbarer Erzeugung und
+          einem Batteriespeicher (Cable Pooling, Überbauung). Wind- und PV-Parks haben bereits einen Anschluss, der selten voll
+          ausgelastet ist. Liegen sie nah an Güterverkehrskorridoren, kann ein Ladehub diese Kapazität mitnutzen.
+          <span class="src">(Konzept nach Milence-Whitepaper „Mehr machen aus dem Netz“, Nov. 2026)</span></p>
+        <h3>1 · Einheiten aus dem MaStR</h3>
+        <p>Auszug aus dem Marktstammdatenregister (Einheiten ab 4&nbsp;MW Bruttoleistung). Berücksichtigt werden Einheiten
+          <em>in Betrieb</em> oder <em>in Planung</em>: Wind an Land, Photovoltaik, Batteriespeicher sowie Biomasse, Wasserkraft,
+          Geothermie und Klärschlamm. Nicht berücksichtigt werden Offshore-Wind, konventionelle Kraftwerke, Pumpspeicher,
+          stillgelegte Einheiten und Einheiten ohne Koordinate.</p>
+        <div id="funnel"></div>
+        <h3>2 · Standortbildung</h3>
+        <p>Einheiten, die verkettet höchstens <b id="p-radius"></b>&nbsp;m auseinander liegen, werden zu einem Standort
+          zusammengefasst (zum Beispiel alle Anlagen eines Windparks oder PV mit Speicher). Jede Distanz wird von der
+          nächstgelegenen Einheit des Standorts gemessen, denn sie bestimmt die Länge der Kabeltrasse.</p>
+      </div>
+      <div>
+        <h3>3 · Standortmerkmale aus OpenStreetMap (Overpass API)</h3>
+        <ul>
+          <li><b>Autobahn-Anschlussstellen:</b> <code>highway=motorway_junction</code> auf <code>highway=motorway</code></li>
+          <li><b>Abfahrten an Kraftfahrstraßen:</b> <code>highway=motorway_junction</code> auf <code>highway=trunk</code>
+            (autobahnähnlich ausgebaute Bundesstraßen)</li>
+          <li><b>Bundesstraßen-Knoten:</b> Knotenpunkte von Straßen mit <code>ref=B …</code> mit anderen klassifizierten
+            Straßen, also die Zufahrten zur Bundesstraße</li>
+          <li><b>Industriegebiete:</b> <code>landuse=industrial</code> ab 2&nbsp;ha. Gemessen wird bis zum Rand der Fläche
+            (Bounding Box).</li>
+          <li><b>Rastanlagen und Autohöfe:</b> <code>highway=services|rest_area</code> (nur zur Information)</li>
+        </ul>
+        <h3>4 · Score und Klassen</h3>
+        <p>Der Score liegt zwischen 0 und 100 und ist eine gewichtete Summe aus vier Teilwerten (jeweils 0 bis 1):</p>
+        <table class="mini">
+          <tr><td>Verkehr</td><td id="w-v"></td><td>Bester Wert aus: Autobahn-AS (1 bei ≤ 1&nbsp;km, 0 ab 5&nbsp;km),
+            Abfahrt Kraftfahrstraße × 0,85 und Bundesstraßen-Knoten × 0,6 (1 bei ≤ 0,5&nbsp;km, 0 ab 3&nbsp;km)</td></tr>
+          <tr><td>Industrie</td><td id="w-i"></td><td>1 bei ≤ 0,5&nbsp;km, 0 ab 3&nbsp;km. Industrie ist ein möglicher
+            Partner für den gemeinsamen Anschluss, und Logistik erzeugt Ladebedarf.</td></tr>
+          <tr><td>Leistung</td><td id="w-l"></td><td>logarithmisch, 0 bei 4&nbsp;MW, 1 ab 100&nbsp;MW</td></tr>
+          <tr><td>Hybrid</td><td id="w-h"></td><td>1 = Speicher und Erzeugung am Standort, 0,7 = Speicher oder mehrere
+            Erzeugungsarten, sonst 0</td></tr>
+        </table>
+        <p id="klassen-def"></p>
+        <h3>Grenzen der Analyse</h3>
+        <p>Alle Distanzen sind Luftlinie und keine Kabel- oder Wegstrecken. Freie Netzanschlusskapazität, Flächenverfügbarkeit,
+          Eigentumsverhältnisse und Lkw-Verkehrsmengen sind nicht bewertet. Die Vollständigkeit der OSM-Daten schwankt
+          regional. Das Ergebnis ist eine Vorauswahl für die Akquise und ersetzt keine Einzelprüfung.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <p>Daten: Marktstammdatenregister der Bundesnetzagentur (Datenlizenz Deutschland – Namensnennung – Version 2.0) ·
+    © OpenStreetMap-Mitwirkende (ODbL), abgefragt über die Overpass API · Kartenhintergrund © CARTO.
+    Downloads: <a href="data/standorte.csv">Standorte (CSV)</a> · <a href="data/summary.json">Kennzahlen (JSON)</a></p>
+</footer>
+
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
