@@ -17,14 +17,18 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const $ = (s) => document.querySelector(s);
 
-  let SITES = [], SUM = null, LAYERS = null, FILT = [];
+  let SITES = [], SUM = null, LAYERS = null, BASE = null, FILT = [];
   const state = { kl: new Set(KL), typ: "", status: "", land: "", mw: 4, as: 21, q: "" };
   let metric = "n", sortKey = "id", sortAsc = true, shown = 100;
-  let map, siteLayer, asLine;
+  let map, siteLayer, asLine, baseCtl;
 
   // ------------------------------------------------------------ Laden
-  Promise.all(["data/sites.json", "data/summary.json", "data/layers.json"].map((u) => fetch(u).then((r) => r.json())))
-    .then(([s, sum, layers]) => {
+  const getJson = (u) => fetch(u).then((r) => r.json());
+  // Grundkarte ist optional: fehlt sie, dient der Kachel-Hintergrund als Karte.
+  const getBase = () => fetch("data/basemap.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  Promise.all([getJson("data/sites.json"), getJson("data/summary.json"), getJson("data/layers.json"), getBase()])
+    .then(([s, sum, layers, base]) => {
+      BASE = base;
       SITES = s.rows.map((r) => Object.fromEntries(s.cols.map((c, i) => [c, r[i]])));
       SITES.forEach((x) => { x._q = [x.name, x.betreiber, x.gemeinde, x.kreis, x.land, x.mastr, x.as].join(" ").toLowerCase(); });
       SUM = sum; LAYERS = layers;
@@ -135,11 +139,43 @@
 
   // ------------------------------------------------------------ Karte
   function initMap() {
-    map = L.map("map", { preferCanvas: true, zoomSnap: 0.5 }).setView([51.2, 10.4], 6);
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+    map = L.map("map", { preferCanvas: true, zoomSnap: 0.5, minZoom: 5, maxZoom: 17 }).setView([51.2, 10.4], 6);
+    // Eingebettete Vektor-Grundkarte (OSM-Auszug, statische Datei) unter den Standorten
+    map.createPane("base").style.zIndex = 250;
+    const lp = map.createPane("labels"); lp.style.zIndex = 450; lp.style.pointerEvents = "none";
+    const vec = { pane: "base", interactive: false, renderer: L.canvas({ pane: "base" }) };
+    const tiles = L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
       maxZoom: 18, subdomains: "abcd",
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende &copy; <a href="https://carto.com/attributions">CARTO</a>',
-    }).addTo(map);
+    });
+    const none = L.layerGroup();
+    none.getAttribution = () => '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende (eingebettete Grundkarte)';
+    const baseLayers = { "Eingebettete Grundkarte (offline)": none, "CARTO-Kacheln (online)": tiles };
+    const vecOverlays = {};
+    if (BASE) {
+      const lines = (arr, st) => L.polyline(arr, { ...vec, ...st });
+      const grenze = lines(BASE.grenze, { color: "#8a8f98", weight: 1.2, dashArray: "4 3" });
+      const bstr = lines(BASE.bstrasse, { color: "#c9cdd3", weight: 1 });
+      const bab = lines(BASE.autobahn, { color: "#4b5059", weight: 1.8 });
+      const orte = L.layerGroup();
+      const drawOrte = () => {
+        orte.clearLayers();
+        const z = map.getZoom(), minEw = z < 7 ? 500000 : z < 8 ? 200000 : z < 9 ? 100000 : 0;
+        BASE.orte.filter((o) => o[3] >= minEw).forEach((o) => L.marker([o[0], o[1]], {
+          pane: "labels", interactive: false, keyboard: false,
+          icon: L.divIcon({ className: "ort", html: `<span>${esc(o[2])}</span>`, iconSize: null }),
+        }).addTo(orte));
+      };
+      map.on("zoomend", drawOrte); drawOrte();
+      [grenze, bstr, bab, orte].forEach((l) => l.addTo(map));
+      Object.assign(vecOverlays, { "Ländergrenzen": grenze, "Autobahnen": bab, "Bundesstraßen": bstr, "Großstädte": orte });
+      none.addTo(map);
+      $("#map").classList.add("vector");
+    } else {
+      tiles.addTo(map);
+    }
+    map.on("baselayerchange", (e) => $("#map").classList.toggle("vector", e.layer === none));
+    baseCtl = { baseLayers, vecOverlays };
     siteLayer = L.layerGroup().addTo(map);
     const overlays = {};
     for (const [key, st] of Object.entries(LAYER_STYLE)) {
@@ -152,7 +188,7 @@
       });
       overlays[`<span style="color:${st.color}">■</span> ${st.label} (${fmt((LAYERS[key] || []).length)})`] = g;
     }
-    L.control.layers(null, overlays, { collapsed: true }).addTo(map);
+    L.control.layers(BASE ? baseCtl.baseLayers : null, { ...baseCtl.vecOverlays, ...overlays }, { collapsed: true }).addTo(map);
     L.control.scale({ imperial: false }).addTo(map);
   }
 

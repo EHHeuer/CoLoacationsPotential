@@ -19,6 +19,7 @@ eigenen Anschluss zu warten.
 | `data/raw/mastr_stromerzeuger.csv` | MaStR-Auszug (Stromerzeugungseinheiten ≥ 4 MW) |
 | `scripts/fetch_osm.py` | Overpass-Abfragen je Bundesland, Cache in `data/osm/` |
 | `scripts/analyze.py` | Filter, Standortbildung, Distanzen, Score, Export nach `public/data/` |
+| `scripts/build_basemap.py` | Eingebettete Grundkarte (Grenzen, Autobahnen, Bundesstraßen, Großstädte) nach `public/data/basemap.json` |
 | `public/` | Die Seite (HTML/CSS/JS mit Leaflet, ohne Build-Schritt) |
 | `.gitlab-ci.yml` | Job `pages` veröffentlicht `public/`. Der manuelle Job `refresh-data` erzeugt die Daten neu. |
 
@@ -33,7 +34,7 @@ python scripts/fetch_osm.py     # lädt nur fehlende Dateien, mit --force alles 
 ```
 
 ```bash
-python scripts/analyze.py
+python scripts/analyze.py && python scripts/build_basemap.py
 ```
 
 ```bash
@@ -51,6 +52,12 @@ python -m http.server -d public 8000
    Daraus ergeben sich die Klassen A (≥ 65), B (≥ 45), C (≥ 25) und D.
 
 Die Parameter stehen oben in `scripts/analyze.py`. Alle Distanzen sind Luftlinie.
+
+## Karte ohne API
+
+Die Seite lädt zur Laufzeit nur eigene statische Dateien. Die Grundkarte ist ein vereinfachter OSM-Auszug
+(`public/data/basemap.json`). Er entsteht beim Build einmalig über Overpass, ohne API-Schlüssel. Die CARTO-Kacheln sind
+nur eine optionale Ebene, die ebenfalls keinen Schlüssel braucht.
 
 ## Lizenzen
 

@@ -13,6 +13,9 @@ Layer:
              klassifizierten Straßen, also die Zufahrten zur Bundesstraße
   industrie  Industriegebiete (landuse=industrial), Bounding-Box je Fläche
   rast       Rastanlagen und Autohöfe (highway=services|rest_area)
+  karte_*    Geometrien für die eingebettete Grundkarte (Landesgrenzen, Autobahnen,
+             Bundesstraßen, Großstädte). Die Rohdateien sind groß und nicht versioniert;
+             analyze.py erzeugt daraus die vereinfachte public/data/basemap.json.
 """
 import argparse
 import json
@@ -53,6 +56,19 @@ out tags bb;""",
     "rast": AREA + """
 nwr[highway~"^(services|rest_area)$"](area.a);
 out tags center;""",
+    # ---- Grundkarte (wird in analyze.py vereinfacht nach public/data/basemap.json)
+    "karte_grenze": """
+relation["ISO3166-2"="{land}"][admin_level=4][boundary=administrative];
+out skel geom;""",
+    "karte_autobahn": AREA + """
+way[highway=motorway](area.a);
+out skel geom;""",
+    "karte_bstrasse": AREA + r"""
+way[highway~"^(trunk|primary)$"][ref~"(^|;) *B ?[0-9]"](area.a);
+out skel geom;""",
+    "karte_orte": AREA + """
+node[place=city](area.a);
+out;""",
 }
 
 
