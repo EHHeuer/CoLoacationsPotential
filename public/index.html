@@ -556,6 +556,8 @@ async function caption(step, h, p) {
   $("#caph").textContent = h; $("#capp").textContent = p;
   els.forEach((e, i) => setTimeout(() => e.classList.remove("out"), i * 90));
 }
+// Lesepause nach jedem Schritt (wird mit "Überspringen" ebenfalls beschleunigt)
+const hold = (ms = 2000) => tween(ms, () => {});
 const tween = (dur, fn, e = ease.inOut) => new Promise((res) => {
   const t0 = performance.now();
   const step = () => { const t = Math.min(1, ((performance.now() - t0) * SPEED) / dur); fn(e(t), t); t < 1 ? requestAnimationFrame(step) : res(); };
@@ -652,6 +654,7 @@ async function run() {
   L.bstr.target = BASE.bstrasse.length;
   await tween(1400, (k) => { L.bstr.alpha = k; drawLines("bstr", BASE.bstrasse, Math.ceil(BASE.bstrasse.length * k)); });
 
+  await hold();
   // 2 · Erzeuger
   await caption(2, "7.500 Standorte, die schon einen Netzanschluss haben oder bekommen.",
     "Wind, Photovoltaik und Batteriespeicher ab 4 MW aus dem Marktstammdatenregister, in Betrieb oder in Planung. Zusammen 139 GW.");
@@ -666,6 +669,7 @@ async function run() {
   }, ease.in);
   state.sitesT = 2;
 
+  await hold();
   // 3 · Autobahnen
   await caption(3, "Das Netz, auf dem der Güterverkehr fährt.",
     "Hier rollen die E-Lkw der nächsten Jahre. Ladehubs müssen an diese Korridore, nicht dorthin, wo das Stromnetz zufällig frei ist.");
@@ -673,6 +677,7 @@ async function run() {
   L.bab.alpha = 1; L.bab.target = babLines.length;
   await tween(3200, (k) => drawLines("bab", babLines, Math.ceil(babLines.length * k)), ease.inOut);
 
+  await hold();
   // 4 · Anschlussstellen
   await caption(4, `${fmt(SUM.osm.as_bab)} Anschlussstellen-Knoten.`,
     "Jede Autobahnausfahrt aus OpenStreetMap, ohne Kreuze und Dreiecke. Dort kann ein Lkw abfahren, laden und weiterfahren.");
@@ -680,6 +685,7 @@ async function run() {
   await tween(2600, (k) => { state.asT = k * 1.9; const n = AS.filter((a) => a.t < state.asT).length; if (n - lastAs > 40) { tick(784, n, .025, "triangle"); lastAs = n; } }, ease.inOut);
   state.asT = 10;
 
+  await hold();
   // 5 · Bewertung
   await caption(5, "Jeder Standort wird bewertet.",
     "Abstand zur Autobahn-Anschlussstelle, zur Bundesstraße und zum Industriegebiet, dazu Leistung und Speicher. Hell bedeutet hohes Potenzial.");
@@ -698,6 +704,7 @@ async function run() {
   Sfx.impact(); Sfx.droneOpen(2200, 2);
   await tween(1200, (k) => { state.halo = k; });
 
+  await hold();
   // Finale
   TOP = [];
   for (const s of S) { if (s.k !== "A" || !s.as || !(s.d_as <= 3)) continue;
