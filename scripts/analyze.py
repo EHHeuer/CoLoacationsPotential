@@ -119,7 +119,7 @@ def load_units():
 def load_points(layer):
     """Punkte (lat, lon, label) aus Node-/Center-Ausgaben."""
     pts = []
-    for f in sorted(OSM.glob(f"{layer}_DE-*.json")):
+    for f in sorted(OSM.glob(f"{layer}_*.json")):
         for e in json.loads(f.read_text())["elements"]:
             if "lat" in e:
                 lat, lon = e["lat"], e["lon"]
@@ -140,7 +140,7 @@ def load_points(layer):
 
 def load_industry(min_ha=2.0):
     out, seen = [], set()
-    for f in sorted(OSM.glob("industrie_DE-*.json")):
+    for f in sorted(OSM.glob("industrie_*.json")):
         for e in json.loads(f.read_text())["elements"]:
             key = e["type"][0] + str(e["id"])
             if key in seen or "bounds" not in e:

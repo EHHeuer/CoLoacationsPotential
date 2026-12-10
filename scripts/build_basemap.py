@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Erzeugt die eingebettete Grundkarte public/data/basemap.json aus den OSM-Rohdaten.
 
-Eingabe: data/osm/karte_*_DE-*.json (scripts/fetch_osm.py --layer karte_grenze
+Eingabe: data/osm/karte_*_*.json (scripts/fetch_osm.py --layer karte_grenze
 karte_autobahn karte_bstrasse karte_orte)
 
 Die Linien werden zusammengefügt, vereinfacht und auf 4 Nachkommastellen gerundet
@@ -24,7 +24,7 @@ TOL = {"grenze": 0.0015, "autobahn": 0.0008, "bstrasse": 0.0012}
 
 def ways(layer):
     seen = set()
-    for f in sorted(OSM.glob(f"karte_{layer}_DE-*.json")):
+    for f in sorted(OSM.glob(f"karte_{layer}_*.json")):
         for e in json.loads(f.read_text())["elements"]:
             if e["type"] == "way" and "geometry" in e:
                 items = [(e["id"], e["geometry"])]
@@ -54,7 +54,7 @@ def lines(layer):
 
 def orte():
     out, seen = [], set()
-    for f in sorted(OSM.glob("karte_orte_DE-*.json")):
+    for f in sorted(OSM.glob("karte_orte_*.json")):
         for e in json.loads(f.read_text())["elements"]:
             t = e.get("tags", {})
             if e["id"] in seen or "name" not in t:
@@ -69,7 +69,7 @@ def orte():
 
 
 def main():
-    if not any(OSM.glob("karte_grenze_DE-*.json")):
+    if not any(OSM.glob("karte_grenze_*.json")):
         print("Keine Rohdaten für die Grundkarte gefunden, basemap.json bleibt unverändert.")
         return
     data = {"grenze": lines("grenze"), "autobahn": lines("autobahn"),
